@@ -1,10 +1,9 @@
-"""サブスク契約のCLI (claude -p / gemini / codex exec) を作業者として使う.
+"""Claude Code の CLI (claude -p) を作業者として使う.
 
-APIキーなしで、各社の定額プランの範囲で動かせる。プロンプトは標準入力で渡す。
+APIキーなしで、Claude のサブスクの範囲で動かせる。プロンプトは標準入力で渡す。
 プロンプトにはWeb由来の文章が含まれうる。CLIは空の一時ディレクトリで起動するので
 プロジェクトのファイルを書き換えることはないが、それだけでは手元のファイルの読み取りは防げない。
-既定のコマンドでは Claude Code のツールを Web 検索だけに絞り、MCP サーバーも読み込まない。Codex の read-only
-サンドボックスは書き込みと通信を止めるだけで、ユーザーが読めるファイルは読める (README 参照)。
+そのため既定のコマンドでは組み込みツールを Web 検索だけに絞り、MCP サーバーも読み込まない。
 """
 
 from __future__ import annotations
@@ -16,7 +15,6 @@ import re
 import shutil
 import subprocess
 import tempfile
-from pathlib import Path
 from typing import Any
 
 from keiba.llm.base import WorkerError, WorkerResult, dedupe_sources, extract_json
@@ -41,16 +39,13 @@ class CLIWorker:
         self.command = list(command)
         self.timeout = timeout
         self.keep_api_key = keep_api_key
-        if self._is_claude() and "--tools" not in self.command:
+        if "--tools" not in self.command:
             log.warning("%s のコマンドにツール制限 (--tools) がありません。Web由来の文章を読ませるので、"
                         "config.example.toml の既定値に戻すことをすすめます", name)
 
-    def _is_claude(self) -> bool:
-        return self.name == "claude_cli" or Path(self.command[0]).name.lower().startswith("claude")
-
     def _env(self) -> dict[str, str] | None:
         """claude には API キーを渡さない (渡すとサブスクではなくAPIの従量課金で動く)."""
-        if not self._is_claude() or self.keep_api_key:
+        if self.keep_api_key:
             return None
         return {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
 
@@ -78,7 +73,7 @@ class CLIWorker:
     ) -> WorkerResult:
         full = self.build_prompt(prompt, system, schema, web_search)
         uses_arg = any("{prompt}" in part for part in self.command)
-        # Windows の npm 版 (gemini.CMD など) も起動できるよう、PATH で見つけた実体のパスで起動する
+        # Windows の npm 版 (claude.cmd など) も起動できるよう、PATH で見つけた実体のパスで起動する
         exe = shutil.which(self.command[0])
         if exe is None:
             raise WorkerError(f"コマンドが見つかりません: {self.command[0]} (インストールとログインを確認してください)")
@@ -94,7 +89,7 @@ class CLIWorker:
                     input=None if uses_arg else full,
                     capture_output=True,
                     text=True,
-                    # 各CLIはUTF-8で読み書きする (日本語版 Windows の既定 cp932 で読むと文字化け・例外になる)
+                    # claude はUTF-8で読み書きする (日本語版 Windows の既定 cp932 で読むと文字化け・例外になる)
                     encoding="utf-8",
                     errors="replace",
                     timeout=self.timeout,

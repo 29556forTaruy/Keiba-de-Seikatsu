@@ -50,7 +50,7 @@ DEFAULTS: dict[str, Any] = {
         "unit": 100,
     },
     # 役割ごとにどの作業者(LLM)を使うか。空文字なら使わない。
-    # 選べる作業者: claude_api / gemini_api / openai_api / claude_cli / gemini_cli / codex_cli
+    # 選べる作業者: claude_api (API・従量課金) / claude_cli (Claude Code・サブスク)
     "workers": {
         "news": "claude_api",
         "predict": "claude_api",
@@ -65,13 +65,7 @@ DEFAULTS: dict[str, Any] = {
         # 安全分類器で断られた場合にサーバー側で別モデルに再実行する
         "fallbacks": True,
     },
-    "gemini": {
-        "model": "gemini-flash-latest",
-    },
-    "openai": {
-        "model": "gpt-5",
-    },
-    # サブスク契約のCLIを作業者として使う場合のコマンド。プロンプトは標準入力で渡す。
+    # Claude Code (サブスク) を作業者として使う場合のコマンド。プロンプトは標準入力で渡す。
     # ({prompt} を書くと引数で渡すが、Windows ではコマンドラインの長さ制限を超えやすいので使わない)
     # Claude Code は組み込みツールを Web 検索だけに絞り、ユーザー設定の MCP サーバーも読み込まない
     # (手元のファイルを読ませない)。claude_keep_api_key が false なら ANTHROPIC_API_KEY を渡さず、
@@ -80,8 +74,6 @@ DEFAULTS: dict[str, Any] = {
         "timeout": 600,
         "claude_keep_api_key": False,
         "claude_cli": ["claude", "-p", "--strict-mcp-config", "--tools", "WebSearch", "--allowedTools", "WebSearch"],
-        "gemini_cli": ["gemini"],
-        "codex_cli": ["codex", "exec", "--skip-git-repo-check", "--sandbox", "read-only", "-"],
     },
 }
 
@@ -91,9 +83,6 @@ DEFAULTS: dict[str, Any] = {
 LEGACY_CLI_DEFAULTS = {
     "claude_cli": [["claude", "-p", "{prompt}"],
                    ["claude", "-p", "--tools", "WebSearch", "--allowedTools", "WebSearch"]],
-    "gemini_cli": [["gemini", "-p", "{prompt}"]],
-    "codex_cli": [["codex", "exec", "--skip-git-repo-check", "{prompt}"],
-                  ["codex", "exec", "--skip-git-repo-check", "--sandbox", "read-only", "{prompt}"]],
 }
 
 

@@ -59,7 +59,10 @@ def dedupe_sources(sources: list[dict[str, str]]) -> list[dict[str, str]]:
     return list(seen.values())
 
 
-WORKER_NAMES = ("claude_api", "gemini_api", "openai_api", "claude_cli", "gemini_cli", "codex_cli")
+WORKER_NAMES = ("claude_api", "claude_cli")
+
+# 以前の版で選べた作業者。config.toml に残っていたら、置き換え先を示して止める
+REMOVED_WORKERS = ("gemini_api", "openai_api", "gemini_cli", "codex_cli")
 
 
 def make_worker(name: str, settings) -> Worker:
@@ -77,18 +80,12 @@ def _make_worker(name: str, settings) -> Worker:
         from keiba.llm.claude import ClaudeWorker
 
         return ClaudeWorker(settings.section("claude"))
-    if name == "gemini_api":
-        from keiba.llm.gemini import GeminiWorker
-
-        return GeminiWorker(settings.section("gemini"))
-    if name == "openai_api":
-        from keiba.llm.openai_worker import OpenAIWorker
-
-        return OpenAIWorker(settings.section("openai"))
-    if name in ("claude_cli", "gemini_cli", "codex_cli"):
+    if name == "claude_cli":
         from keiba.llm.cli_worker import CLIWorker
 
         cli = settings.section("cli")
-        return CLIWorker(name, cli[name], timeout=cli.get("timeout", 600),
+        return CLIWorker(name, cli.get(name) or [], timeout=cli.get("timeout", 600),
                          keep_api_key=bool(cli.get("claude_keep_api_key", False)))
+    if name in REMOVED_WORKERS:
+        raise WorkerError(f"{name} は廃止しました。config.toml の [workers] を claude_api か claude_cli にしてください")
     raise WorkerError(f"不明な作業者です: {name} (選べるもの: {', '.join(WORKER_NAMES)})")

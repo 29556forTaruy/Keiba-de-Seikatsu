@@ -149,12 +149,10 @@ def _script(tmp_path, name, body, interpreter=sys.executable):
 
 def test_cli_defaults_pass_prompt_on_stdin_and_limit_tools():
     cli = DEFAULTS["cli"]
-    for name in ("claude_cli", "gemini_cli", "codex_cli"):
-        assert not any("{prompt}" in part for part in cli[name]), name
     claude = cli["claude_cli"]
+    assert not any("{prompt}" in part for part in claude)
     assert claude[claude.index("--tools") + 1] == "WebSearch"
     assert "--strict-mcp-config" in claude  # ユーザー設定の MCP ツールも読み込ませない
-    assert cli["codex_cli"][-1] == "-" and "read-only" in cli["codex_cli"]
     for parts in cli.values():
         if isinstance(parts, list):
             assert not any(p.startswith("--dangerously") or p in ("--yolo", "danger-full-access") for p in parts)
@@ -180,13 +178,13 @@ def test_cli_worker_wraps_launch_errors(tmp_path):
     with pytest.raises(WorkerError, match="起動できません"):
         w.run("x")
     with pytest.raises(WorkerError, match="見つかりません"):
-        CLIWorker("gemini_cli", ["keiba-no-such-command"]).run("x")
+        CLIWorker("claude_cli", ["keiba-no-such-command"]).run("x")
 
 
 def test_cli_worker_refuses_prompt_argument_for_cmd_shims(tmp_path):
-    shim = _script(tmp_path, "gemini.cmd", "")
+    shim = _script(tmp_path, "claude.cmd", "")
     with pytest.raises(WorkerError, match="標準入力"):
-        CLIWorker("gemini_cli", [shim, "-p", "{prompt}"]).run("x & calc.exe")
+        CLIWorker("claude_cli", [shim, "-p", "{prompt}"]).run("x & calc.exe")
 
 
 @pytest.mark.parametrize("text, urls", [
@@ -241,31 +239,11 @@ def test_claude_missing_credentials_is_worker_error(monkeypatch, no_proxy):
         w.run("hi")
 
 
-def test_gemini_network_errors_are_worker_errors(monkeypatch):
-    pytest.importorskip("google.genai")
-    import httpx
-
-    from keiba.llm.gemini import GeminiWorker
-
-    monkeypatch.setenv("GEMINI_API_KEY", "fake")
-    w = GeminiWorker({})
-
-    def refused(**kwargs):
-        raise httpx.ConnectError("[Errno 111] Connection refused")
-
-    w.client = SimpleNamespace(models=SimpleNamespace(generate_content=refused))
-    with pytest.raises(WorkerError, match="接続できません"):
-        w.run("hi")
-
-
-def test_missing_api_keys_are_worker_errors(monkeypatch):
-    for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI"):
-        monkeypatch.delenv(k, raising=False)
-    settings = SimpleNamespace(section=lambda name: {})
-    for name, module in (("gemini_api", "google.genai"), ("openai_api", "openai")):
-        pytest.importorskip(module)
-        with pytest.raises(WorkerError):
-            make_worker(name, settings)
+@pytest.mark.parametrize("name", ["gemini_api", "openai_api", "gemini_cli", "codex_cli", "no_such_worker"])
+def test_only_claude_workers_are_available(name):
+    """作業者は Claude だけ. 以前の版の設定が残っていても、AI なしで続けられるよう WorkerError にする."""
+    with pytest.raises(WorkerError, match="claude_api"):
+        make_worker(name, SimpleNamespace(section=lambda section: {}))
 
 
 def test_make_worker_wraps_unexpected_errors(monkeypatch):
@@ -320,17 +298,18 @@ def test_claude_cli_does_not_inherit_api_key(tmp_path, monkeypatch):
     assert CLIWorker("claude_cli", [exe, "-p", "--tools", "WebSearch"]).run("x").text == "NONE"
     keep = CLIWorker("claude_cli", [exe, "-p", "--tools", "WebSearch"], keep_api_key=True)
     assert keep.run("x").text == "sk-test"
-    # ほかのCLIの環境変数はそのまま
-    assert CLIWorker("gemini_cli", [_script(tmp_path, "gemini", body)]).run("x").text == "sk-test"
 
 
 def test_legacy_cli_defaults_are_migrated(tmp_path, capsys):
     from keiba.config import load_settings
 
     cfg = tmp_path / "config.toml"
-    cfg.write_text('[cli]\nclaude_cli = ["claude", "-p", "{prompt}"]\ncodex_cli = ["my-codex", "{prompt}"]\n',
+    cfg.write_text('[cli]\nclaude_cli = ["claude", "-p", "{prompt}"]\n',
                    encoding="utf-8")
     settings = load_settings(cfg)
     assert settings.section("cli")["claude_cli"] == DEFAULTS["cli"]["claude_cli"]
-    assert settings.section("cli")["codex_cli"] == ["my-codex", "{prompt}"]  # 自分で書いたものは残す
     assert "claude_cli" in capsys.readouterr().err
+    # 自分で書いたコマンドは残す
+    custom = ["my-claude", "-p", "--tools", "WebSearch"]
+    cfg.write_text(f'[cli]\nclaude_cli = {custom!r}\n'.replace("'", '"'), encoding="utf-8")
+    assert load_settings(cfg).section("cli")["claude_cli"] == custom

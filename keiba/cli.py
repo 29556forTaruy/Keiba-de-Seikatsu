@@ -313,7 +313,7 @@ def build_parser() -> argparse.ArgumentParser:
     def ai_flags(c: argparse.ArgumentParser) -> None:
         c.add_argument("--news", action="store_true", help="作業者に直前情報を集めさせる (Web検索)")
         c.add_argument("--llm", action="store_true", help="作業者に予想(印・買い目・見解)を書かせる")
-        c.add_argument("--review", action="store_true", help="別の作業者にセカンドオピニオンを書かせる")
+        c.add_argument("--review", action="store_true", help="予想とは別の呼び出しでセカンドオピニオンを書かせる")
         c.add_argument("--ai", action="store_true", help="上の3つをすべて")
         c.add_argument("--model", help="モデルファイル (既定: 最新)")
 
