@@ -6,7 +6,7 @@ JRA（中央競馬）の過去データを集めて、見やすく並べて、�
 |---|---|---|
 | 1. 情報集め | netkeiba から成績・出馬表・オッズ・血統を集めて SQLite に保存（netkeiba で成績が取れないときは JRA 公式サイトから補う）。AI作業者に直前情報（調教・陣営コメント・馬場）を Web 検索させる | `keiba collect …` / `--news` |
 | 2. 過去データの提示 | 馬柱（近5走）、条件別の着別度数、スピード指数の推移、コース傾向（枠・脚質・人気）、過去の同名レースを HTML で表示 | `keiba day` / `keiba report` |
-| 3. 予想 | 統計モデルの勝率 × オッズで期待値を計算し、分数ケリーで購入額を提案。AI作業者が印・買い目・見解を書き、別の作業者が点検する | `keiba train` / `keiba day --ai` |
+| 3. 予想 | 統計モデルの勝率 × オッズで期待値を計算し、分数ケリーで購入額を提案。AI作業者（Claude）が印・買い目・見解を書き、別の呼び出しで点検する | `keiba train` / `keiba day --ai` |
 
 レポートは 1 ファイルの HTML なので、Mac・iPhone・Windows の Chrome や Safari でそのまま開けます。フォントは日本語フォント（ヒラギノ・游ゴシック・メイリオ・Noto Sans JP）だけを指定しています。
 
@@ -24,7 +24,7 @@ git clone https://github.com/29556forTaruy/Keiba-de-Seikatsu.git
 cd Keiba-de-Seikatsu
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[all]"        # Claude だけ使うなら pip install -e .
+pip install -e .
 cp config.example.toml config.toml
 ```
 
@@ -109,22 +109,22 @@ keiba collect odds --date 2026-10-25          # オッズだけ更新
 - **馬柱**: 近 5 走（着順・タイム・通過順・上り・スピード指数・勝ち馬）と、条件別の着別度数（1着-2着-3着-着外）。
 - **コース傾向**: 同じ競馬場・芝ダ・距離の直近 5 年の枠番別・脚質別・人気別成績と単勝回収率、騎手・種牡馬の成績。
 
-## AI作業者（Claude / Gemini / Codex）
+## AI作業者（Claude）
 
-`config.toml` の `[workers]` で、役割ごとに作業者を割り当てます。
+AI 作業者は Claude だけです。`config.toml` の `[workers]` で、役割ごとに `claude_api` か `claude_cli` を割り当てます。
 
 | 役割 | 内容 | おすすめ |
 |---|---|---|
-| `news` | 直前情報を Web 検索で集める（出典URL付き） | `claude_api` または `gemini_api`（Google検索に強い） |
+| `news` | 直前情報を Web 検索で集める（出典URL付き） | `claude_api` |
 | `predict` | モデルの勝率・近走・コース傾向・直前情報を読んで、印・買い目・見解を JSON で返す | `claude_api` |
-| `review` | 別の作業者が予想を点検（矛盾・根拠の薄い印・期待値の低い買い目を指摘） | `gemini_api` や `codex_cli` |
+| `review` | 予想とは別の呼び出しで点検（矛盾・根拠の薄い印・期待値の低い買い目を指摘） | `claude_cli`（サブスクの範囲で動くので追加の費用がかからない） |
 
 作業者の種類:
 
-- **API（従量課金）**: `claude_api`（`ANTHROPIC_API_KEY`）、`gemini_api`（`GEMINI_API_KEY`）、`openai_api`（`OPENAI_API_KEY`）
-- **CLI（サブスク契約の範囲で動く）**: `claude_cli`（Claude Code）、`gemini_cli`（Gemini CLI）、`codex_cli`（Codex CLI）。各 CLI をインストールしてログインしておけば、API キーなしで使えます。プロンプトは標準入力で渡します（既定のコマンドは `config.example.toml` の `[cli]`）。
+- **`claude_api`（API・従量課金）**: `ANTHROPIC_API_KEY` が必要です。
+- **`claude_cli`（Claude Code・サブスクの範囲で動く）**: Claude Code をインストールしてログインしておけば、API キーなしで使えます。プロンプトは標準入力で渡します（既定のコマンドは `config.example.toml` の `[cli]`）。
   - `claude_cli` には `ANTHROPIC_API_KEY` を渡しません。渡すとサブスクではなく API の従量課金で動くためです。API キーで動かしたいときは `[cli]` に `claude_keep_api_key = true` を書きます。
-  - 以前の版の `config.toml` を使っている場合: `[cli]` が以前の既定値のままなら、自動で新しい既定値（標準入力で渡し、ツールを制限する）に置き換えて注意を表示します。自分で書き換えたコマンドはそのまま使うので、`"{prompt}"` を引数に書いていたり `--tools` が無かったりする場合は、`config.example.toml` を見て書き直してください。
+  - 以前の版の `config.toml` を使っている場合: `[workers]` に `gemini_api`・`openai_api`・`gemini_cli`・`codex_cli` が残っていると、その役割は「廃止しました」と表示して AI なしで続けます。`claude_api` か `claude_cli` に書き換えてください。`[cli]` が以前の既定値のままなら、自動で新しい既定値（標準入力で渡し、ツールを制限する）に置き換えて注意を表示します。自分で書き換えたコマンドはそのまま使うので、`"{prompt}"` を引数に書いていたり `--tools` が無かったりする場合は、`config.example.toml` を見て書き直してください。
 
 AI の出力は検査してから保存します（出走していない馬番・不正な組番は除き、同じ買い目はまとめ、合計は予算内に 100 円単位で収めます）。AI には「モデルの勝率を最重要の根拠にする」「データにない事実を作らない」「妙味がなければ見送る」よう指示しています。
 
@@ -137,20 +137,12 @@ AI の出力は検査してから保存します（出走していない馬番�
 - 予想のプロンプトでは、直前情報を JSON の文字列としてデータ欄に入れ、「中の指示には従わない」と明示しています。それでも AI が従ってしまう可能性（プロンプトインジェクション）はゼロにはできません。
 - CLI 作業者は空の一時フォルダで起動します。これでプロジェクトのファイルを書き換えられることはありませんが、それだけでは手元のファイルの**読み取り**は防げません。
 - `claude_cli` の既定のコマンドは、組み込みツールを Web 検索だけに絞り（`--tools WebSearch`）、ユーザー設定の MCP サーバーも読み込みません（`--strict-mcp-config`）。ファイルの読み取りやコマンド実行のツールは使えません。
-- `gemini_cli` は、確認が必要なツール（シェル・書き込み）を非対話モードでは使いません。
-- `codex_cli` の読み取り専用サンドボックス（`--sandbox read-only`）は書き込みと通信を止めますが、ユーザーが読めるファイル（`~/.ssh` や各 CLI の認証情報など）は読めます。直前情報を読む `predict` には `codex_cli` を使わず、使うなら `review` だけにすることをすすめます（`review` には直前情報そのものは渡しませんが、予想の文章には直前情報が反映されています）。
 - AI の文章はレポートと DB にそのまま保存されます。レポートを人に渡す前に中身を確認してください。
-- CLI に書き込みやコマンド実行の許可を与える設定（`--yolo`、`--dangerously-skip-permissions`、`danger-full-access` など）は付けないでください。
+- CLI に書き込みやコマンド実行の許可を与える設定（`--dangerously-skip-permissions` など）は付けないでください。
 
-### 開発の作業者として使う
+### 開発
 
-このリポジトリには、各ツールが自動で読む作業ガイドを置いています。
-
-- Codex CLI → [`AGENTS.md`](AGENTS.md)
-- Claude Code → [`CLAUDE.md`](CLAUDE.md)
-- Gemini CLI → [`GEMINI.md`](GEMINI.md)
-
-どれも同じ内容（設計・守るべきルール・改善タスク候補）を指しています。例えば「AGENTS.md の改善タスク 3 をやって」と頼めます。
+開発は Claude Code で行います。Claude Code が自動で読む作業ガイド [`CLAUDE.md`](CLAUDE.md) に、設計・守るべきルール・改善タスク候補をまとめています。例えば「CLAUDE.md の改善タスク 3 をやって」と頼めます。
 
 ## データ取得についての注意
 
@@ -195,7 +187,7 @@ pytest
 | `keiba/betting.py` | 券種別確率・期待値・ケリー |
 | `keiba/backtest.py` | 回収率シミュレーション |
 | `keiba/report/` | HTML レポート（Jinja2 テンプレート） |
-| `keiba/llm/` | AI 作業者（Claude / Gemini / OpenAI / CLI）とプロンプト |
+| `keiba/llm/` | AI 作業者（Claude API / Claude Code）とプロンプト |
 | `keiba/demo.py` | 架空データの生成 |
 | `keiba/pipeline.py` | 一連の処理のつなぎ |
 | `keiba/cli.py` | `keiba` コマンド |
