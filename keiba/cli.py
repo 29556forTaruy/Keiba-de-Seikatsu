@@ -173,6 +173,9 @@ def cmd_train(settings: Settings, args: argparse.Namespace) -> None:
         print(f"    オッズ     対数損失 {v['nll_market']:.3f}  本命的中 {v['top1_market']:.1%}")
         print(f"    ブレンド   対数損失 {v['nll_blend']:.3f}  本命的中 {v['top1_blend']:.1%}")
     print(f"  ブレンド係数 (モデル, 市場) = {m['blend']}")
+    if m.get("unused_features"):
+        print(f"  学習期間に値が無いため使わなかった特徴量: {', '.join(m['unused_features'])}"
+              " (血統なら keiba collect pedigree で集められます)")
 
 
 def cmd_backtest(settings: Settings, args: argparse.Namespace) -> None:

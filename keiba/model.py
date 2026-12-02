@@ -235,12 +235,18 @@ def train(
         n_iter_no_change=40,
         random_state=random_state,
     )
-    clf.fit(F.model_matrix(tr), tr["won"].astype(int))
+    # 学習期間で値が1つも無い数値の列 (血統を未取得のときの種牡馬成績など) は使わない。
+    # 情報が無いうえ、scikit-learn 1.9 は全部欠損の数値列で学習に失敗する
+    X = F.model_matrix(tr)
+    unused = [c for c in X.columns if c not in F.CATEGORIES and X[c].isna().all()]
+    features = [c for c in X.columns if c not in unused]
+    clf.fit(X[features], tr["won"].astype(int))
 
     bundle = ModelBundle(
         version=version or datetime.now().strftime("v%Y%m%d-%H%M"),
         clf=clf,
         baseline=baseline,
+        features=features,
         train_end=str(train_end_ts.date()),
         valid_end=str(valid_end_ts.date()),
     )
@@ -256,6 +262,7 @@ def train(
         "train_races": int(tr["race_id"].nunique()),
         "valid_races": int(va["race_id"].nunique()),
         "iterations": int(clf.n_iter_),
+        "unused_features": unused,
         "tau": round(bundle.tau, 4),
         "blend": None if bundle.blend is None else [round(x, 4) for x in bundle.blend],
         # τ・ブレンドは検証期間全体で決めるが、精度は交差検証で測る (同じデータで測ると甘く出る)

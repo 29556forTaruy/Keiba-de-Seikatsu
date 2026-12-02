@@ -112,3 +112,16 @@ def test_valid_metrics_are_cross_fitted(trained):
     in_sample = model.evaluate(bundle, va)
     assert valid["races"] == in_sample["races"]
     assert valid["nll_market"] == in_sample["nll_market"]  # 市場単独は当てはめる値が無いので同じ
+
+
+def test_train_without_pedigree(trained):
+    """血統を未取得 (種牡馬の列が全部欠損) でも学習でき、使わなかった特徴量を記録する."""
+    runs, _ = trained
+    no_ped = runs.assign(sire=None, sire_id=None, damsire=None, damsire_id=None)
+    dates = sorted(no_ped.loc[no_ped["is_future"] == 0, "date"].unique())
+    train_end, valid_end = dates[int(len(dates) * 0.6)], dates[int(len(dates) * 0.85)]
+    bundle = model.train(no_ped, train_end=str(train_end.date()), valid_end=str(valid_end.date()))
+    unused = bundle.metrics["unused_features"]
+    assert unused and all(c not in bundle.features for c in unused)
+    pred = _predict_future(bundle, no_ped)
+    assert pred["p_win"].notna().all()
