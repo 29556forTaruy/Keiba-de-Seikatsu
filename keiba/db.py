@@ -354,11 +354,15 @@ def read_df(conn: sqlite3.Connection, sql: str, params: tuple | dict = ()) -> pd
 
 
 def horses_missing_pedigree(conn: sqlite3.Connection, limit: int | None = None) -> list[str]:
+    # 直近に走った (出走予定の) 馬から取る。途中で止めても、次の予想に効く馬の血統が先にそろう
     sql = """
-        SELECT DISTINCT h.horse_id FROM (
-            SELECT horse_id FROM results UNION SELECT horse_id FROM entries
-        ) h LEFT JOIN horses p ON p.horse_id = h.horse_id
+        SELECT h.horse_id FROM (
+            SELECT horse_id, race_id FROM results UNION ALL SELECT horse_id, race_id FROM entries
+        ) h LEFT JOIN races r ON r.race_id = h.race_id
+        LEFT JOIN horses p ON p.horse_id = h.horse_id
         WHERE p.horse_id IS NULL
+        GROUP BY h.horse_id
+        ORDER BY MAX(r.date) DESC, h.horse_id
     """
     if limit:
         sql += f" LIMIT {int(limit)}"

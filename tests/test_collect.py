@@ -293,3 +293,22 @@ def test_odds_missing_horse_is_marked_scratched(fetcher, tmp_path):
     scratched = {n for (n,) in conn.execute(
         "SELECT number FROM entries WHERE race_id = ? AND scratched = 1", (race_id,)).fetchall()}
     assert scratched == {3, 4}
+
+
+def test_missing_pedigree_starts_with_recent_runners(demo_db, tmp_path):
+    """血統は直近に走った (出走予定の) 馬から取る. 途中で止めても次の予想に効く馬が先にそろう."""
+    import shutil
+
+    path = tmp_path / "copy.sqlite"
+    shutil.copy(demo_db[0], path)
+    conn = db.connect(path)
+    conn.execute("DELETE FROM horses")
+    ids = db.horses_missing_pedigree(conn)
+    last = {r[0]: r[1] for r in conn.execute(
+        "SELECT h.horse_id, MAX(r.date) FROM (SELECT horse_id, race_id FROM results"
+        " UNION ALL SELECT horse_id, race_id FROM entries) h JOIN races r USING (race_id) GROUP BY h.horse_id")}
+    dates = [last[i] for i in ids]
+    assert len(ids) == len(set(ids)) == len(last)
+    assert dates == sorted(dates, reverse=True)
+    assert db.horses_missing_pedigree(conn, limit=5) == ids[:5]
+    conn.close()
